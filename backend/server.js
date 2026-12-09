@@ -2,6 +2,7 @@
 require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 
 const express = require("express");
+const nodemailer = require("nodemailer");
 const ModemPay = require("modem-pay").default;
 const path = require("path");
 const crypto = require("crypto");
@@ -285,6 +286,62 @@ const authLimiter = rateLimit({
 
 function hashToken(token) {
     return crypto.createHash("sha256").update(token).digest("hex");
+}
+async function sendVerificationEmail(email, token) {
+    const {
+        EMAIL_HOST,
+        EMAIL_PORT,
+        EMAIL_SECURE,
+        EMAIL_USER,
+        EMAIL_APP_PASSWORD,
+        EMAIL_FROM,
+        APP_BASE_URL
+    } = process.env;
+
+    if (!EMAIL_USER || !EMAIL_APP_PASSWORD || !APP_BASE_URL) {
+        throw new Error("Email configuration is incomplete.");
+    }
+
+       const transporter = nodemailer.createTransport({
+        host: EMAIL_HOST || "smtp.gmail.com",
+        port: Number(EMAIL_PORT) || 465,
+        secure: EMAIL_SECURE === "true",
+        proxy: process.env.EMAIL_PROXY,
+        auth: {
+            user: EMAIL_USER,
+            pass: EMAIL_APP_PASSWORD
+        }
+    });
+    const verificationUrl = new URL("/api/auth/verify", APP_BASE_URL);
+    verificationUrl.searchParams.set("token", token);
+
+    await transporter.sendMail({
+        from: EMAIL_FROM || EMAIL_USER,
+        to: email,
+        subject: "Verify your Art Gallery account",
+        text: `Welcome to Art Gallery!
+
+Please verify your email address using this link:
+
+${verificationUrl.toString()}
+
+This link expires in 30 minutes.`,
+        html: `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 25px;">
+                <h2>Welcome to Art Gallery</h2>
+                <p>Thank you for creating an account.</p>
+                <p>Please click the button below to verify your email address:</p>
+                <p>
+                    <a href="${verificationUrl.toString()}"
+                       style="background: #171717; color: white; padding: 12px 20px; text-decoration: none; display: inline-block;">
+                        Verify Email Address
+                    </a>
+                </p>
+                <p>This link expires in 30 minutes.</p>
+                <p>If you did not create this account, you can ignore this email.</p>
+            </div>
+        `
+    });
 }
 
 async function hashPassword(password) {
@@ -853,7 +910,7 @@ app.post("/api/auth/register", authLimiter, async (req, res) => {
     const tokenHash = hashToken(token);
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
-    db.prepare(`
+        const insertResult = db.prepare(`
         INSERT INTO users (
             email,
             password_hash,
@@ -864,18 +921,29 @@ app.post("/api/auth/register", authLimiter, async (req, res) => {
         VALUES (?, ?, 0, ?, ?)
     `).run(email, passwordHash, tokenHash, expiresAt);
 
-    // Development only: do not send verification tokens to public responses.
-    if (process.env.NODE_ENV !== "production") {
-        console.log(
-            "Development-only email verification URL:",
-            `http://localhost:${PORT}/api/auth/verify?token=${token}`
-        );
-    }
+    try {
+        await sendVerificationEmail(email, token);
 
-    res.status(201).json({
-        message: "Account created. Verify your email before logging in."
-    });
+        return res.status(201).json({
+            message: "Account created. Please check your email for the verification link."
+        });
+
+    } catch (error) {
+        console.error("Verification email delivery failed:", error.message);
+
+        // Remove the newly created account if email delivery fails.
+        db.prepare(`
+            DELETE FROM users
+            WHERE id = ? AND email_verified = 0
+        `).run(insertResult.lastInsertRowid);
+
+        return res.status(503).json({
+            error: "We could not send your verification email. Please try again later."
+        });
+    }
 });
+
+
 
 // Verify an email using the one-time token.
 app.get("/api/auth/verify", (req, res) => {

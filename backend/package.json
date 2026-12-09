@@ -17,6 +17,7 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.1",
     "express-session": "^1.19.0",
-    "modem-pay": "^1.2.0"
+    "modem-pay": "^1.2.0",
+    "nodemailer": "^10.6.5"
   }
 }
