@@ -13,6 +13,8 @@ const SqliteStore = require("better-sqlite3-session-store")(session);
 const db = require("./database");
 
 const app = express();
+// Trust Railway's HTTPS reverse proxy.
+app.set("trust proxy", 1);
 const PORT = Number(process.env.PORT) || 3000;
 const galleryRoot = path.join(__dirname, "..");
 const modemPay = process.env.MODEM_SECRET_KEY

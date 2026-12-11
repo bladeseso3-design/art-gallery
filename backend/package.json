@@ -3,9 +3,10 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
-  "scripts": {
-    "test": "node test-database.js"
-  },
+"scripts": {
+  "start": "node server.js",
+  "test": "node test-database.js"
+},
   "keywords": [],
   "author": "",
   "license": "ISC",

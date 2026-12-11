@@ -2,7 +2,7 @@
 const Database = require("better-sqlite3");
 const path = require("path");
 
-const dbPath = path.join(__dirname, "art-gallery.db");
+const dbPath = process.env.DATABASE_PATH || path.join(__dirname, "art-gallery.db");
 const db = new Database(dbPath);
 
 db.pragma("foreign_keys = ON");

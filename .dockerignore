@@ -1,0 +1,10 @@
+.git
+.gitignore
+**/node_modules
+backend/*.db
+backend/*.db-*
+backend/.env
+.env
+.env.*
+backend/*before-*
+backend-backup-*/
