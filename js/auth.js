@@ -103,10 +103,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const result = await response.json().catch(() => ({}));
 
         if (!response.ok) {
-            throw new Error(
-                result.message || "The request could not be completed."
-            );
-        }
+    throw new Error(
+        result.error ||
+        result.message ||
+        `The request could not be completed (HTTP ${response.status}).`
+    );
+}
 
         return result;
     }
@@ -205,13 +207,10 @@ document.addEventListener("DOMContentLoaded", () => {
             switchTab("login");
 
             showMessage(
-                (result.message || "Account created successfully.") +
-                " Development verification: check the backend " +
-                "terminal for the verification link. Open it within " +
-                "30 minutes. The current backend does not send " +
-                "verification emails.",
-                "success"
-            );
+              result.message ||
+              "Account created. Please check your email for the verification link.",
+              "success"
+          );
         } catch (error) {
             showMessage(error.message, "error");
         } finally {
