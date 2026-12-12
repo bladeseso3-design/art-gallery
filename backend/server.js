@@ -2,7 +2,6 @@
 require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 
 const express = require("express");
-const nodemailer = require("nodemailer");
 const ModemPay = require("modem-pay").default;
 const path = require("path");
 const crypto = require("crypto");
@@ -285,66 +284,115 @@ const authLimiter = rateLimit({
         error: "Too many attempts. Please wait 15 minutes and try again."
     }
 });
-
 function hashToken(token) {
     return crypto.createHash("sha256").update(token).digest("hex");
 }
 async function sendVerificationEmail(email, token) {
     const {
-        EMAIL_HOST,
-        EMAIL_PORT,
-        EMAIL_SECURE,
-        EMAIL_USER,
-        EMAIL_APP_PASSWORD,
-        EMAIL_FROM,
+        EMAIL_RELAY_URL,
+        EMAIL_RELAY_TOKEN,
         APP_BASE_URL
     } = process.env;
+  if (!EMAIL_RELAY_URL || !EMAIL_RELAY_TOKEN || !APP_BASE_URL) {
+        throw new Error("Email relay configuration is incomplete.");
+    }
+    let relayUrl;
 
-    if (!EMAIL_USER || !EMAIL_APP_PASSWORD || !APP_BASE_URL) {
-        throw new Error("Email configuration is incomplete.");
+    try {
+        relayUrl = new URL(EMAIL_RELAY_URL);
+    } catch {
+        throw new Error("Email relay URL is invalid.");
     }
 
-       const transporter = nodemailer.createTransport({
-        host: EMAIL_HOST || "smtp.gmail.com",
-        port: Number(EMAIL_PORT) || 465,
-        secure: EMAIL_SECURE === "true",
-        proxy: process.env.EMAIL_PROXY,
-        auth: {
-            user: EMAIL_USER,
-            pass: EMAIL_APP_PASSWORD
-        }
-    });
-    const verificationUrl = new URL("/api/auth/verify", APP_BASE_URL);
+    if (
+        relayUrl.protocol !== "https:" ||
+        relayUrl.hostname !== "script.google.com"
+    ) {
+        throw new Error("Email relay URL must be a trusted Google Apps Script HTTPS URL.");
+    }
+const verificationUrl = new URL("/api/auth/verify", APP_BASE_URL);
     verificationUrl.searchParams.set("token", token);
 
-    await transporter.sendMail({
-        from: EMAIL_FROM || EMAIL_USER,
-        to: email,
-        subject: "Verify your Art Gallery account",
-        text: `Welcome to Art Gallery!
+    const textBody = `Welcome to Art Gallery!
 
 Please verify your email address using this link:
 
 ${verificationUrl.toString()}
 
-This link expires in 30 minutes.`,
-        html: `
-            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 25px;">
-                <h2>Welcome to Art Gallery</h2>
-                <p>Thank you for creating an account.</p>
-                <p>Please click the button below to verify your email address:</p>
-                <p>
-                    <a href="${verificationUrl.toString()}"
-                       style="background: #171717; color: white; padding: 12px 20px; text-decoration: none; display: inline-block;">
-                        Verify Email Address
-                    </a>
-                </p>
-                <p>This link expires in 30 minutes.</p>
-                <p>If you did not create this account, you can ignore this email.</p>
-            </div>
-        `
+This link expires in 30 minutes.`;
+
+    const htmlBody = `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 25px;">
+            <h2>Welcome to Art Gallery</h2>
+            <p>Thank you for creating an account.</p>
+            <p>Please click the button below to verify your email address:</p>
+            <p>
+                <a href="${verificationUrl.toString()}"
+                   style="background: #171717; color: white; padding: 12px 20px; text-decoration: none; display: inline-block;">
+                    Verify Email Address
+                </a>
+            </p>
+            <p>This link expires in 30 minutes.</p>
+            <p>If you did not create this account, you can ignore this email.</p>
+        </div>
+    `;
+
+    const response = await fetch(EMAIL_RELAY_URL, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        redirect: "manual",
+        signal: AbortSignal.timeout(30000),
+        body: JSON.stringify({
+            token: EMAIL_RELAY_TOKEN,
+            to: email,
+            subject: "Verify your Art Gallery account",
+            text: textBody,
+            html: htmlBody
+        })
     });
+
+    let resultResponse = response;
+
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get("location");
+
+        if (!location) {
+            throw new Error("Email relay redirect has no location.");
+        }
+
+        const resultUrl = new URL(location, EMAIL_RELAY_URL);
+
+        if (
+            resultUrl.protocol !== "https:" ||
+            resultUrl.hostname !== "script.googleusercontent.com"
+        ) {
+            throw new Error("Email relay returned an untrusted redirect.");
+        }
+
+        resultResponse = await fetch(resultUrl, {
+            method: "GET",
+            redirect: "error",
+            signal: AbortSignal.timeout(20000)
+        });
+    }
+
+    let result;
+
+    try {
+        result = await resultResponse.json();
+    } catch {
+        throw new Error("Email relay returned an invalid response.");
+    }
+
+    if (!resultResponse.ok || !result || result.ok !== true) {
+        throw new Error(
+            `Email relay failed: ${result?.error || `HTTP ${resultResponse.status}`}`
+        );
+    }
 }
+
 
 async function hashPassword(password) {
     const salt = crypto.randomBytes(16).toString("hex");
