@@ -394,6 +394,107 @@ This link expires in 30 minutes.`;
 }
 
 
+async function sendRelayEmail({ to, subject, text, html }) {
+    const { EMAIL_RELAY_URL, EMAIL_RELAY_TOKEN } = process.env;
+
+    if (!EMAIL_RELAY_URL || !EMAIL_RELAY_TOKEN) {
+        throw new Error("Email relay configuration is incomplete.");
+    }
+
+    const response = await fetch(EMAIL_RELAY_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(30000),
+        body: JSON.stringify({
+            token: EMAIL_RELAY_TOKEN,
+            to,
+            subject,
+            text,
+            html
+        })
+    });
+
+    let resultResponse = response;
+
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get("location");
+
+        if (!location) {
+            throw new Error("Email relay redirect has no location.");
+        }
+
+        const resultUrl = new URL(location, EMAIL_RELAY_URL);
+
+        if (
+            resultUrl.protocol !== "https:" ||
+            resultUrl.hostname !== "script.googleusercontent.com"
+        ) {
+            throw new Error("Untrusted email relay redirect.");
+        }
+
+        resultResponse = await fetch(resultUrl, {
+            method: "GET",
+            redirect: "error",
+            signal: AbortSignal.timeout(20000)
+        });
+    }
+
+    let result;
+
+    try {
+        result = await resultResponse.json();
+    } catch {
+        throw new Error("Email relay returned an invalid response.");
+    }
+
+    if (!resultResponse.ok || !result || result.ok !== true) {
+        throw new Error(
+            `Email relay failed: ${result?.error || `HTTP ${resultResponse.status}`}`
+        );
+    }
+}
+
+async function sendPasswordResetEmail(email, token) {
+    const { APP_BASE_URL } = process.env;
+
+    if (!APP_BASE_URL) {
+        throw new Error("Application URL is missing.");
+    }
+
+    const resetUrl = new URL("/reset-password.html", APP_BASE_URL);
+    resetUrl.searchParams.set("token", token);
+
+    await sendRelayEmail({
+        to: email,
+        subject: "Reset your Art Gallery password",
+        text: `You requested a password reset.
+
+Use this link to create a new password:
+
+${resetUrl.toString()}
+
+This link expires in 30 minutes and can only be used once.
+
+If you did not request this change, ignore this email.`,
+        html: `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 25px;">
+                <h2>Reset your Art Gallery password</h2>
+                <p>You requested a password reset.</p>
+                <p>
+                    <a href="${resetUrl.toString()}"
+                       style="background: #171717; color: white; padding: 12px 20px; text-decoration: none; display: inline-block;">
+                        Reset Password
+                    </a>
+                </p>
+                <p>This link expires in 30 minutes and can only be used once.</p>
+            </div>
+        `
+    });
+}
+
+
+
 async function hashPassword(password) {
     const salt = crypto.randomBytes(16).toString("hex");
     const derivedKey = await scrypt(password, salt, 64);
@@ -994,6 +1095,77 @@ app.post("/api/auth/register", authLimiter, async (req, res) => {
 });
 
 
+// Resend an email verification link to an unverified account.
+app.post("/api/auth/resend-verification", authLimiter, async (req, res) => {
+    const genericMessage =
+        "If an unverified account exists for that email, a new verification link will be sent.";
+
+    const email = typeof req.body?.email === "string"
+        ? req.body.email.trim().toLowerCase()
+        : "";
+
+    if (
+        email.length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+        return res.json({ message: genericMessage });
+    }
+
+    try {
+        const user = db.prepare(`
+            SELECT id, email_verified
+            FROM users
+            WHERE email = ?
+        `).get(email);
+
+        if (!user || user.email_verified) {
+            return res.json({ message: genericMessage });
+        }
+
+        const token = crypto.randomBytes(32).toString("hex");
+        const tokenHash = hashToken(token);
+        const expiresAt = new Date(
+            Date.now() + 30 * 60 * 1000
+        ).toISOString();
+
+        db.prepare(`
+            UPDATE users
+            SET email_verification_token_hash = ?,
+                email_verification_expires_at = ?
+            WHERE id = ?
+              AND email_verified = 0
+        `).run(tokenHash, expiresAt, user.id);
+
+        try {
+            await sendVerificationEmail(email, token);
+        } catch (emailError) {
+            console.error(
+                "Verification email delivery failed:",
+                emailError.message
+            );
+
+            db.prepare(`
+                UPDATE users
+                SET email_verification_token_hash = NULL,
+                    email_verification_expires_at = NULL
+                WHERE id = ?
+                  AND email_verification_token_hash = ?
+            `).run(user.id, tokenHash);
+        }
+
+        return res.json({ message: genericMessage });
+
+    } catch (error) {
+        console.error("Resend verification failed:", error.message);
+
+        return res.status(500).json({
+            error: "Unable to process your request. Please try again later."
+        });
+    }
+});
+
+
+
 
 // Verify an email using the one-time token.
 app.get("/api/auth/verify", (req, res) => {
@@ -1031,6 +1203,144 @@ app.get("/api/auth/verify", (req, res) => {
     res.send(
         "Email verified successfully. You can now log in to the Art Gallery."
     );
+});
+
+// Request a password-reset email.
+// The response is the same whether the account exists or not.
+app.post("/api/auth/forgot-password", authLimiter, async (req, res) => {
+    const genericMessage =
+        "If an account exists for that email, password reset instructions will be sent shortly.";
+
+    const email = typeof req.body?.email === "string"
+        ? req.body.email.trim().toLowerCase()
+        : "";
+
+    if (
+        email.length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+        return res.json({ message: genericMessage });
+    }
+
+    try {
+        const user = db.prepare(
+            "SELECT id FROM users WHERE email = ?"
+        ).get(email);
+
+        if (user) {
+            const token = crypto.randomBytes(32).toString("hex");
+            const tokenHash = hashToken(token);
+            const expiresAt = new Date(
+                Date.now() + 30 * 60 * 1000
+            ).toISOString();
+
+            db.prepare(`
+                UPDATE users
+                SET password_reset_token_hash = ?,
+                    password_reset_expires_at = ?
+                WHERE id = ?
+            `).run(tokenHash, expiresAt, user.id);
+
+            try {
+                await sendPasswordResetEmail(email, token);
+            } catch (emailError) {
+                console.error(
+                    "Password reset email delivery failed:",
+                    emailError.message
+                );
+
+                db.prepare(`
+                    UPDATE users
+                    SET password_reset_token_hash = NULL,
+                        password_reset_expires_at = NULL
+                    WHERE id = ?
+                      AND password_reset_token_hash = ?
+                `).run(user.id, tokenHash);
+            }
+        }
+
+        return res.json({ message: genericMessage });
+
+    } catch (error) {
+        console.error("Password reset request failed:", error.message);
+
+        return res.status(500).json({
+            error: "Unable to process your request. Please try again later."
+        });
+    }
+});
+
+
+// Set a new password using a valid, unused reset token.
+app.post("/api/auth/reset-password", authLimiter, async (req, res) => {
+    const token = req.body?.token;
+    const password = req.body?.password;
+
+    if (
+        typeof token !== "string" ||
+        !/^[a-f0-9]{64}$/.test(token)
+    ) {
+        return res.status(400).json({
+            error: "This password reset link is invalid or expired."
+        });
+    }
+
+    if (
+        typeof password !== "string" ||
+        password.length < 12 ||
+        Buffer.byteLength(password, "utf8") > 1024
+    ) {
+        return res.status(400).json({
+            error: "Password must be at least 12 characters and no more than 1024 bytes."
+        });
+    }
+
+    try {
+        const tokenHash = hashToken(token);
+        const now = new Date().toISOString();
+
+        const user = db.prepare(`
+            SELECT id
+            FROM users
+            WHERE password_reset_token_hash = ?
+              AND password_reset_expires_at > ?
+        `).get(tokenHash, now);
+
+        if (!user) {
+            return res.status(400).json({
+                error: "This password reset link is invalid, expired, or already used."
+            });
+        }
+
+        const newPasswordHash = await hashPassword(password);
+
+        const updateResult = db.prepare(`
+            UPDATE users
+            SET password_hash = ?,
+                password_reset_token_hash = NULL,
+                password_reset_expires_at = NULL
+            WHERE id = ?
+              AND password_reset_token_hash = ?
+              AND password_reset_expires_at > ?
+        `).run(newPasswordHash, user.id, tokenHash, now);
+
+        if (updateResult.changes !== 1) {
+            return res.status(400).json({
+                error: "This password reset link is invalid, expired, or already used."
+            });
+        }
+
+        return res.json({
+            message: "Your password has been changed successfully. You can now log in."
+        });
+
+    } catch (error) {
+        console.error("Password reset failed:", error.message);
+
+        return res.status(500).json({
+            error: "Unable to reset your password. Please try again."
+        });
+    }
 });
 
 // Log in only after email verification.

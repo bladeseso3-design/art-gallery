@@ -176,6 +176,29 @@ if (!existingUserColumns.includes("role")) {
         CHECK (role IN ('user', 'admin'))
     `);
 }
+
+// Add secure password-reset fields without changing existing accounts.
+if (!existingUserColumns.includes("password_reset_token_hash")) {
+    db.exec(`
+        ALTER TABLE users
+        ADD COLUMN password_reset_token_hash TEXT
+    `);
+}
+
+if (!existingUserColumns.includes("password_reset_expires_at")) {
+    db.exec(`
+        ALTER TABLE users
+        ADD COLUMN password_reset_expires_at TEXT
+    `);
+}
+
+// Index password-reset tokens for efficient lookup.
+db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_users_password_reset_token_hash
+    ON users(password_reset_token_hash)
+`);
+
+
 addInitialArtworks();
 
 // Create the initial competition as closed.

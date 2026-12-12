@@ -172,6 +172,47 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+
+const resendVerificationButton = document.getElementById(
+    "resend-verification"
+);
+
+if (resendVerificationButton) {
+    resendVerificationButton.addEventListener("click", async () => {
+        const email = document.getElementById("login-email").value.trim();
+
+        if (!email) {
+            showMessage("Enter your email address first.", "error");
+            document.getElementById("login-email").focus();
+            return;
+        }
+
+        resendVerificationButton.disabled = true;
+        const originalText = resendVerificationButton.textContent;
+
+        resendVerificationButton.textContent = "Sending...";
+
+        try {
+            const result = await sendRequest(
+                "/api/auth/resend-verification",
+                { email }
+            );
+
+            showMessage(
+                result.message ||
+                "If an unverified account exists, a new verification link will be sent.",
+                "success"
+            );
+        } catch (error) {
+            showMessage(error.message, "error");
+        } finally {
+            resendVerificationButton.disabled = false;
+            resendVerificationButton.textContent = originalText;
+        }
+    });
+}
+
+
     registerForm.addEventListener("submit", async (event) => {
         event.preventDefault();
 
@@ -216,5 +257,25 @@ document.addEventListener("DOMContentLoaded", () => {
         } finally {
             setFormLoading(registerForm, false);
         }
+    });
+
+        document.querySelectorAll("[data-password-toggle]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const input = document.getElementById(
+                button.dataset.passwordToggle
+            );
+
+            if (!input) return;
+
+            const showing = input.type === "text";
+
+            input.type = showing ? "password" : "text";
+            button.textContent = showing ? "Show" : "Hide";
+            button.setAttribute(
+                "aria-label",
+                showing ? "Show password" : "Hide password"
+            );
+            button.setAttribute("aria-pressed", String(!showing));
+        });
     });
 });

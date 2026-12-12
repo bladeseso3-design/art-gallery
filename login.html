@@ -72,37 +72,52 @@
 
             <h2>Welcome back.</h2>
             <p>Sign in with your verified email address.</p>
+<form id="login-form" class="auth-form">
+    <label for="login-email">Email address</label>
+    <input
+        type="email"
+        id="login-email"
+        name="email"
+        autocomplete="email"
+        maxlength="254"
+        required>
+ <label for="login-password">Password</label>
+    <div class="password-field">
+        <input
+            type="password"
+            id="login-password"
+            name="password"
+            autocomplete="current-password"
+            maxlength="1024"
+            required>
+        <button
+            type="button"
+            class="password-toggle"
+            data-password-toggle="login-password"
+            aria-label="Show password"
+            aria-pressed="false">Show</button>
+    </div>
+<p class="auth-hint">
+    <a href="./forgot-password.html">Forgot password?</a>
+</p>
 
-            <form id="login-form" class="auth-form">
-                <label for="login-email">Email address</label>
-                <input
-                    type="email"
-                    id="login-email"
-                    name="email"
-                    autocomplete="email"
-                    maxlength="254"
-                    required>
-
-                <label for="login-password">Password</label>
-                <input
-                    type="password"
-                    id="login-password"
-                    name="password"
-                    autocomplete="current-password"
-                    maxlength="1024"
-                    required>
-
-                <button type="submit" class="auth-submit">
-                    Sign in
-                </button>
-            </form>
-        </section>
-
-        <section id="register-panel" class="auth-form-panel"
+<p class="auth-hint">
+    <button
+        type="button"
+        id="resend-verification"
+        class="auth-text-button">
+        Resend verification email
+    </button>
+</p>
+ <button type="submit" class="auth-submit">
+        Sign in
+    </button>
+</form>
+</section>
+<section id="register-panel" class="auth-form-panel"
                  role="tabpanel" aria-labelledby="register-tab"
                  hidden>
-
-            <h2>Join the gallery.</h2>
+<h2>Join the gallery.</h2>
             <p>Create an account to place artwork orders.</p>
 
             <form id="register-form" class="auth-form">
@@ -116,21 +131,25 @@
                     required>
 
                 <label for="register-password">Create password</label>
-                <input
-                    type="password"
-                    id="register-password"
-                    name="password"
-                    autocomplete="new-password"
-                    minlength="12"
-                    maxlength="1024"
-                    required>
-
-                <p class="auth-hint">
+<div class="password-field">
+    <input
+        type="password"
+        id="register-password"
+        name="password"
+        autocomplete="new-password"
+        minlength="12"
+        maxlength="1024"
+        required>
+    <button type="button" class="password-toggle"
+        data-password-toggle="register-password"
+        aria-label="Show password"
+        aria-pressed="false">Show</button>
+</div>
+ <p class="auth-hint">
                     Use at least 12 characters. You must verify
                     your email before signing in.
                 </p>
-
-                <button type="submit" class="auth-submit">
+<button type="submit" class="auth-submit">
                     Create account
                 </button>
             </form>
@@ -141,7 +160,6 @@
         </p>
     </section>
 </main>
-
 <footer>
     <p>© 2026 Art Gallery</p>
 </footer>
