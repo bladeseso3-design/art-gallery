@@ -142,79 +142,76 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    
     // Dashboard and management section navigation.
     const dashboardSection = document.getElementById("dashboard");
-const usersSection = document.getElementById("users");
-const artworksSection = document.getElementById("artworks");
-const competitionsSection = document.getElementById("competitions");
+    const usersSection = document.getElementById("users");
+    const artworksSection = document.getElementById("artworks");
+    const competitionsSection = document.getElementById("competitions");
+    const ordersSection = document.getElementById("orders");
+
     const pageTitle = document.querySelector(".admin-header h1");
     const pageDescription = document.querySelector(".header-description");
-
     const navigationLinks = document.querySelectorAll(".nav-link");
 
-   
+    function showSection(sectionName) {
+        const showingUsers = sectionName === "users";
+        const showingArtworks = sectionName === "artworks";
+        const showingCompetitions = sectionName === "competitions";
+        const showingOrders = sectionName === "orders";
+        const showingDashboard = sectionName === "dashboard";
 
-function showSection(sectionName) {
-    const showingUsers = sectionName === "users";
-    const showingArtworks = sectionName === "artworks";
-    const showingCompetitions = sectionName === "competitions";
-    const showingDashboard = sectionName === "dashboard";
+        dashboardSection.hidden = !showingDashboard;
+        usersSection.hidden = !showingUsers;
+        artworksSection.hidden = !showingArtworks;
+        competitionsSection.hidden = !showingCompetitions;
+        ordersSection.hidden = !showingOrders;
 
-    dashboardSection.hidden = !showingDashboard;
-    usersSection.hidden = !showingUsers;
-    artworksSection.hidden = !showingArtworks;
-    competitionsSection.hidden = !showingCompetitions;
+        if (showingUsers) {
+            pageTitle.textContent = "User Management";
+            pageDescription.textContent =
+                "View and monitor registered gallery accounts.";
+        } else if (showingArtworks) {
+            pageTitle.textContent = "Artwork Management";
+            pageDescription.textContent =
+                "View and manage registered gallery artworks.";
+        } else if (showingCompetitions) {
+            pageTitle.textContent = "Competition Management";
+            pageDescription.textContent =
+                "Create and manage monthly gallery competitions.";
+        } else if (showingOrders) {
+            pageTitle.textContent = "Shop Orders";
+            pageDescription.textContent =
+                "Monitor Modem Pay transactions and manage order fulfilment.";
+        } else {
+            pageTitle.textContent = "Dashboard";
+            pageDescription.textContent =
+                "Overview of your art gallery platform.";
+        }
 
-    if (showingUsers) {
-        pageTitle.textContent = "User Management";
-        pageDescription.textContent =
-            "View and monitor registered gallery accounts.";
-    } else if (showingArtworks) {
-        pageTitle.textContent = "Artwork Management";
-        pageDescription.textContent =
-            "View and manage registered gallery artworks.";
-    } else if (showingCompetitions) {
-        pageTitle.textContent = "Competition Management";
-        pageDescription.textContent =
-            "Create and manage monthly gallery competitions.";
-    } else {
-        pageTitle.textContent = "Dashboard";
-        pageDescription.textContent =
-            "Overview of your art gallery platform.";
+        navigationLinks.forEach(link => {
+            link.classList.toggle(
+                "active",
+                link.getAttribute("href") === `#${sectionName}`
+            );
+        });
+
+        if (showingUsers) loadUsers();
+        if (showingArtworks) loadArtworks();
+        if (showingCompetitions) loadCompetitions();
+        if (showingOrders) loadShopOrders();
     }
 
-    navigationLinks.forEach(link => {
-        link.classList.toggle(
-            "active",
-            link.getAttribute("href") === `#${sectionName}`
-        );
-    });
-
-    if (showingUsers) {
-        loadUsers();
-    }
-
-    if (showingArtworks) {
-        loadArtworks();
-    }
-
-    if (showingCompetitions) {
-        loadCompetitions();
-    }
-}
-
-
-           
     navigationLinks.forEach(link => {
         link.addEventListener("click", event => {
             const sectionName = link.getAttribute("href").substring(1);
-if (
-    sectionName === "dashboard" ||
-    sectionName === "users" ||
-    sectionName === "artworks" ||
-    sectionName === "competitions"
-) {
+
+            if (
+                sectionName === "dashboard" ||
+                sectionName === "users" ||
+                sectionName === "artworks" ||
+                sectionName === "competitions" ||
+                sectionName === "orders"
+            ) {
                 event.preventDefault();
                 showSection(sectionName);
             } else {
@@ -224,6 +221,7 @@ if (
             }
         });
     });
+
 
     // Retrieve and display registered user accounts.
     let registeredUsers = [];
@@ -1162,6 +1160,436 @@ document.getElementById("saveCompetitionArtworks").addEventListener("click", asy
         saveButton.textContent = "Save Selected Artworks";
     }
 });
+
+
+    // ==========================================
+    // MODEM PAY SHOP ORDER MANAGEMENT
+    // ==========================================
+
+    let modemOrders = [];
+    let selectedOrderId = null;
+
+    const ordersTableBody = document.getElementById("ordersTableBody");
+    const ordersMessage = document.getElementById("ordersMessage");
+    const orderSearch = document.getElementById("orderSearch");
+    const paymentStatusFilter =
+        document.getElementById("paymentStatusFilter");
+    const orderStatusFilter =
+        document.getElementById("orderStatusFilter");
+
+    const orderDetailsPanel =
+        document.getElementById("orderDetailsPanel");
+    const orderDetailsContent =
+        document.getElementById("orderDetailsContent");
+    const orderActionMessage =
+        document.getElementById("orderActionMessage");
+    const fulfilOrderButton =
+        document.getElementById("fulfilOrderButton");
+
+    // Format amounts stored in minor currency units.
+    function formatOrderAmount(amount, currency) {
+        return `${currency} ${(Number(amount) / 100).toFixed(2)}`;
+    }
+
+    // Format order dates.
+    function formatOrderDate(dateValue) {
+        if (!dateValue) return "Not available";
+
+        const date = new Date(dateValue);
+
+        if (Number.isNaN(date.getTime())) {
+            return dateValue;
+        }
+
+        return date.toLocaleString();
+    }
+
+    // Create a safe text element.
+    function createOrderDetail(label, value) {
+        const paragraph = document.createElement("p");
+        const strong = document.createElement("strong");
+
+        strong.textContent = `${label}: `;
+        paragraph.appendChild(strong);
+        paragraph.appendChild(
+            document.createTextNode(
+                value === null || value === undefined || value === ""
+                    ? "Not available"
+                    : String(value)
+            )
+        );
+
+        return paragraph;
+    }
+
+    // Update the order statistics.
+    function updateOrderStatistics() {
+        document.getElementById("modemTotalOrders").textContent =
+            modemOrders.length;
+
+        document.getElementById("modemPendingOrders").textContent =
+            modemOrders.filter(order =>
+                order.payment?.payment_status === "pending"
+            ).length;
+
+        document.getElementById("modemPaidOrders").textContent =
+            modemOrders.filter(order =>
+                order.payment?.payment_status === "paid" &&
+                order.order_status === "confirmed"
+            ).length;
+
+        document.getElementById("modemFulfilledOrders").textContent =
+            modemOrders.filter(order =>
+                order.order_status === "fulfilled"
+            ).length;
+    }
+
+    // Load Modem Pay orders from the protected backend API.
+    async function loadShopOrders() {
+        ordersMessage.textContent = "Loading Modem Pay orders...";
+
+        try {
+            const response = await fetch("/api/admin/orders", {
+                credentials: "same-origin"
+            });
+
+            if (response.status === 401 || response.status === 403) {
+                window.location.replace("./login.html");
+                return;
+            }
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success ||
+                !Array.isArray(data.orders)) {
+                throw new Error(
+                    data.error || "Unable to load shop orders."
+                );
+            }
+
+            modemOrders = data.orders;
+
+            updateOrderStatistics();
+            renderShopOrders();
+
+            if (selectedOrderId !== null) {
+                const selectedOrder = modemOrders.find(
+                    order => order.id === selectedOrderId
+                );
+
+                if (selectedOrder) {
+                    showOrderDetails(selectedOrder);
+                } else {
+                    closeOrderDetails();
+                }
+            }
+
+            ordersMessage.textContent =
+                `${modemOrders.length} Modem Pay order(s) loaded.`;
+
+        } catch (error) {
+            console.error("Shop orders loading error:", error);
+            ordersMessage.textContent =
+                error.message || "Unable to load shop orders.";
+        }
+    }
+
+    // Render the filtered orders table.
+    function renderShopOrders() {
+        ordersTableBody.replaceChildren();
+
+        const searchTerm = orderSearch.value.trim().toLowerCase();
+        const paymentFilter = paymentStatusFilter.value;
+        const orderFilter = orderStatusFilter.value;
+
+        const filteredOrders = modemOrders.filter(order => {
+            const searchableText = [
+                order.order_reference,
+                order.customer_name,
+                order.customer_email
+            ].join(" ").toLowerCase();
+
+            const matchesSearch =
+                searchableText.includes(searchTerm);
+
+            const matchesPayment =
+                paymentFilter === "all" ||
+                order.payment?.payment_status === paymentFilter;
+
+            const matchesOrder =
+                orderFilter === "all" ||
+                order.order_status === orderFilter;
+
+            return matchesSearch && matchesPayment && matchesOrder;
+        });
+
+        if (filteredOrders.length === 0) {
+            ordersMessage.textContent =
+                modemOrders.length === 0
+                    ? "No Modem Pay orders found."
+                    : "No orders match your search or filters.";
+
+            return;
+        }
+
+        ordersMessage.textContent =
+            `Showing ${filteredOrders.length} of ${modemOrders.length} orders.`;
+
+        filteredOrders.forEach(order => {
+            const row = document.createElement("tr");
+
+            const values = [
+                order.order_reference,
+                order.customer_name,
+                (order.items || [])
+                    .map(item => item.artwork_title)
+                    .join(", "),
+                formatOrderAmount(order.total_minor, order.currency),
+                order.payment?.payment_status || "Unknown",
+                order.order_status,
+                formatOrderDate(order.created_at)
+            ];
+
+            values.forEach(value => {
+                const cell = document.createElement("td");
+                cell.textContent = value || "Not available";
+                row.appendChild(cell);
+            });
+
+            const actionCell = document.createElement("td");
+            const detailsButton = document.createElement("button");
+
+            detailsButton.type = "button";
+            detailsButton.className = "action-button";
+            detailsButton.textContent = "View Details";
+
+            detailsButton.addEventListener("click", () => {
+                showOrderDetails(order);
+            });
+
+            actionCell.appendChild(detailsButton);
+            row.appendChild(actionCell);
+
+            ordersTableBody.appendChild(row);
+        });
+    }
+
+    // Display full information for a selected order.
+    function showOrderDetails(order) {
+        selectedOrderId = order.id;
+
+        orderDetailsContent.replaceChildren();
+        orderActionMessage.textContent = "";
+
+        orderDetailsContent.appendChild(
+            createOrderDetail("Order ID", order.id)
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail("Order Reference", order.order_reference)
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail("Customer", order.customer_name)
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail("Email", order.customer_email)
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail(
+                "Total Amount",
+                formatOrderAmount(order.total_minor, order.currency)
+            )
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail("Fulfilment Method", order.fulfilment_method)
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail(
+                "Delivery Address",
+                order.delivery_address || "Collection"
+            )
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail("Payment Provider", "Modem Pay")
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail(
+                "Payment Status",
+                order.payment?.payment_status
+            )
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail(
+                "Payment Reference",
+                order.payment?.provider_reference ||
+                    "No payment reference recorded"
+            )
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail(
+                "Payment Verified At",
+                formatOrderDate(order.payment?.verified_at)
+            )
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail("Order Status", order.order_status)
+        );
+        orderDetailsContent.appendChild(
+            createOrderDetail(
+                "Order Date",
+                formatOrderDate(order.created_at)
+            )
+        );
+
+        const artworkHeading = document.createElement("h4");
+        artworkHeading.textContent = "Purchased Artwork";
+        orderDetailsContent.appendChild(artworkHeading);
+
+        (order.items || []).forEach(item => {
+            orderDetailsContent.appendChild(
+                createOrderDetail("Artwork", item.artwork_title)
+            );
+            orderDetailsContent.appendChild(
+                createOrderDetail("Artist", item.artist_name)
+            );
+            orderDetailsContent.appendChild(
+                createOrderDetail(
+                    "Unit Price",
+                    formatOrderAmount(
+                        item.unit_price_minor,
+                        order.currency
+                    )
+                )
+            );
+            orderDetailsContent.appendChild(
+                createOrderDetail("Quantity", item.quantity)
+            );
+        });
+
+        const canFulfil =
+            order.payment?.payment_status === "paid" &&
+            order.order_status === "confirmed";
+
+        fulfilOrderButton.disabled = !canFulfil;
+        fulfilOrderButton.textContent =
+            order.order_status === "fulfilled"
+                ? "Already Fulfilled"
+                : "Fulfil Order";
+
+        if (!canFulfil && order.order_status !== "fulfilled") {
+            orderActionMessage.textContent =
+                "Fulfilment is only available after Modem Pay verifies payment and the order is confirmed.";
+        }
+
+        if (order.order_status === "fulfilled") {
+            orderActionMessage.textContent =
+                "This order has already been fulfilled.";
+        }
+
+        orderDetailsPanel.hidden = false;
+        orderDetailsPanel.scrollIntoView({
+            behavior: "smooth",
+            block: "start"
+        });
+    }
+
+    // Close the order details panel.
+    function closeOrderDetails() {
+        selectedOrderId = null;
+        orderDetailsPanel.hidden = true;
+        orderDetailsContent.replaceChildren();
+        orderActionMessage.textContent = "";
+        fulfilOrderButton.disabled = true;
+    }
+
+    // Refresh orders.
+    document.getElementById("refreshOrders").addEventListener(
+        "click",
+        loadShopOrders
+    );
+
+    // Search orders.
+    orderSearch.addEventListener("input", renderShopOrders);
+
+    // Filter by payment status.
+    paymentStatusFilter.addEventListener(
+        "change",
+        renderShopOrders
+    );
+
+    // Filter by order status.
+    orderStatusFilter.addEventListener(
+        "change",
+        renderShopOrders
+    );
+
+    // Close order details.
+    document.getElementById("closeOrderDetails").addEventListener(
+        "click",
+        closeOrderDetails
+    );
+
+    // Fulfil an order only after verified payment.
+    fulfilOrderButton.addEventListener("click", async () => {
+        if (selectedOrderId === null) return;
+
+        const order = modemOrders.find(
+            item => item.id === selectedOrderId
+        );
+
+        if (
+            !order ||
+            order.payment?.payment_status !== "paid" ||
+            order.order_status !== "confirmed"
+        ) {
+            orderActionMessage.textContent =
+                "This order is not eligible for fulfilment.";
+            return;
+        }
+
+        const orderId = selectedOrderId;
+
+        fulfilOrderButton.disabled = true;
+        fulfilOrderButton.textContent = "Processing...";
+        orderActionMessage.textContent =
+            "Updating order fulfilment status...";
+
+        try {
+            const response = await fetch(
+                `/api/admin/orders/${orderId}/fulfil`,
+                {
+                    method: "POST",
+                    credentials: "same-origin"
+                }
+            );
+
+            if (response.status === 401 || response.status === 403) {
+                window.location.replace("./login.html");
+                return;
+            }
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(
+                    data.error || "Unable to fulfil this order."
+                );
+            }
+
+            orderActionMessage.textContent =
+                data.message || "Order fulfilled successfully.";
+
+            await loadShopOrders();
+
+        } catch (error) {
+            console.error("Order fulfilment error:", error);
+            orderActionMessage.textContent =
+                error.message || "Order fulfilment failed.";
+
+            fulfilOrderButton.disabled = false;
+            fulfilOrderButton.textContent = "Fulfil Order";
+        }
+    });
+
 
 
 

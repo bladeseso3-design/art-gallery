@@ -2244,6 +2244,209 @@ app.post("/api/admin/competitions/:id/archive", requireAdmin, (req, res) => {
 });
 
 
+// --------------------------------------------------
+// ADMIN SHOP ORDERS — MODEM PAY ONLY
+// --------------------------------------------------
+
+// List all Modem Pay orders with payment and artwork details.
+app.get("/api/admin/orders", requireAdmin, (req, res) => {
+    try {
+        const rows = db.prepare(`
+            SELECT
+                o.id AS order_id,
+                o.order_reference,
+                o.user_id,
+                o.customer_name,
+                o.customer_email,
+                o.fulfilment_method,
+                o.delivery_address,
+                o.currency AS order_currency,
+                o.total_minor,
+                o.order_status,
+                o.created_at,
+
+                p.provider,
+                p.provider_reference,
+                p.payment_status,
+                p.amount_minor,
+                p.currency AS payment_currency,
+                p.verified_at,
+
+                i.id AS item_id,
+                i.artwork_id,
+                i.artwork_title,
+                i.artist_name,
+                i.unit_price_minor,
+                i.quantity
+
+            FROM shop_orders o
+
+            INNER JOIN shop_payments p
+                ON p.order_id = o.id
+
+            LEFT JOIN shop_order_items i
+                ON i.order_id = o.id
+
+            WHERE p.provider = 'modem'
+
+            ORDER BY o.created_at DESC, o.id DESC, i.id ASC
+        `).all();
+
+        const ordersMap = new Map();
+
+        for (const row of rows) {
+            if (!ordersMap.has(row.order_id)) {
+                ordersMap.set(row.order_id, {
+                    id: row.order_id,
+                    order_reference: row.order_reference,
+                    user_id: row.user_id,
+                    customer_name: row.customer_name,
+                    customer_email: row.customer_email,
+                    fulfilment_method: row.fulfilment_method,
+                    delivery_address: row.delivery_address,
+                    currency: row.order_currency,
+                    total_minor: row.total_minor,
+                    order_status: row.order_status,
+                    created_at: row.created_at,
+
+                    payment: {
+                        provider: row.provider,
+                        provider_reference: row.provider_reference,
+                        payment_status: row.payment_status,
+                        amount_minor: row.amount_minor,
+                        currency: row.payment_currency,
+                        verified_at: row.verified_at
+                    },
+
+                    items: []
+                });
+            }
+
+            if (row.item_id !== null) {
+                ordersMap.get(row.order_id).items.push({
+                    id: row.item_id,
+                    artwork_id: row.artwork_id,
+                    artwork_title: row.artwork_title,
+                    artist_name: row.artist_name,
+                    unit_price_minor: row.unit_price_minor,
+                    quantity: row.quantity
+                });
+            }
+        }
+
+        const orders = Array.from(ordersMap.values());
+
+        res.json({
+            success: true,
+            total: orders.length,
+            orders
+        });
+
+    } catch (error) {
+        console.error("Admin shop orders error:", error);
+
+        res.status(500).json({
+            error: "Unable to load shop orders."
+        });
+    }
+});
+
+
+// Fulfil an order only after Modem Pay payment confirmation.
+app.post("/api/admin/orders/:id/fulfil", requireAdmin, (req, res) => {
+    try {
+        const orderId = Number(req.params.id);
+
+        if (!Number.isSafeInteger(orderId) || orderId < 1) {
+            return res.status(400).json({
+                error: "Invalid order ID."
+            });
+        }
+
+        const result = db.transaction(() => {
+            const order = db.prepare(`
+                SELECT
+                    o.id,
+                    o.order_reference,
+                    o.order_status,
+                    p.payment_status,
+                    p.provider
+                FROM shop_orders o
+                INNER JOIN shop_payments p
+                    ON p.order_id = o.id
+                WHERE o.id = ?
+                  AND p.provider = 'modem'
+            `).get(orderId);
+
+            if (!order) {
+                return { status: "not_found" };
+            }
+
+            if (order.order_status === "fulfilled") {
+                return { status: "already_fulfilled" };
+            }
+
+            if (
+                order.payment_status !== "paid" ||
+                order.order_status !== "confirmed"
+            ) {
+                return { status: "not_ready" };
+            }
+
+            const update = db.prepare(`
+                UPDATE shop_orders
+                SET order_status = 'fulfilled'
+                WHERE id = ?
+                  AND order_status = 'confirmed'
+            `).run(orderId);
+
+            if (update.changes !== 1) {
+                return { status: "conflict" };
+            }
+
+            return {
+                status: "fulfilled",
+                orderReference: order.order_reference
+            };
+        })();
+
+        if (result.status === "not_found") {
+            return res.status(404).json({
+                error: "Modem Pay order not found."
+            });
+        }
+
+        if (result.status === "not_ready") {
+            return res.status(409).json({
+                error: "This order cannot be fulfilled. Verified payment and confirmed order status are required."
+            });
+        }
+
+        if (result.status === "conflict") {
+            return res.status(409).json({
+                error: "The order status changed. Refresh the orders list and try again."
+            });
+        }
+
+        res.json({
+            success: true,
+            message: result.status === "already_fulfilled"
+                ? "This order has already been fulfilled."
+                : "Order fulfilled successfully.",
+            orderReference: result.orderReference || undefined
+        });
+
+    } catch (error) {
+        console.error("Admin order fulfilment error:", error);
+
+        res.status(500).json({
+            error: "Unable to fulfil this order."
+        });
+    }
+});
+
+
+
 
 // Return vote totals for one specific monthly competition.
 app.get("/api/competitions/:id/results", (req, res) => {

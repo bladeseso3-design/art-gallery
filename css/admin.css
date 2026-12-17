@@ -510,7 +510,7 @@ body {
 
 /* =========================================
    LUXURY ADMIN DASHBOARD REDESIGN
-   ART GALLERY — DECEMBER 2026
+   ART GALLERY   DECEMBER 2026
 ========================================= */
 
 :root {
@@ -1139,3 +1139,61 @@ textarea:focus-visible {
     }
 }
 
+
+/* ==========================================
+   MODEM PAY SHOP ORDERS
+========================================== */
+
+.order-filters {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: 14px;
+    margin: 20px 0;
+}
+
+.order-filters input,
+.order-filters select {
+    width: 100%;
+    min-width: 0;
+    padding: 13px 15px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+}
+
+#orderDetailsPanel {
+    margin-top: 30px;
+    padding: 25px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+}
+
+#orderDetailsPanel[hidden] {
+    display: none !important;
+}
+
+#orderDetailsContent p {
+    margin: 12px 0;
+    line-height: 1.6;
+}
+
+#orderDetailsContent h4 {
+    margin-top: 25px;
+}
+
+#fulfilOrderButton {
+    margin-right: 10px;
+}
+
+@media (max-width: 700px) {
+    .order-filters {
+        grid-template-columns: 1fr;
+    }
+
+    #orderDetailsPanel {
+        padding: 16px;
+    }
+}

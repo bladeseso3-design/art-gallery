@@ -516,6 +516,154 @@
 
             </section>
 
+
+<!-- Modem Pay Shop Orders Management -->
+<section id="orders" class="management-section" hidden>
+
+    <div class="section-heading">
+        <div>
+            <p class="section-eyebrow">SHOP MANAGEMENT</p>
+            <h2>Shop Orders</h2>
+            <p>Monitor Modem Pay transactions and manage order fulfilment.</p>
+        </div>
+    </div>
+
+    <!-- Order statistics -->
+    <div class="stats-grid">
+
+        <article class="stat-card">
+            <span class="stat-label">Total Modem Pay Orders</span>
+            <strong id="modemTotalOrders">0</strong>
+        </article>
+
+        <article class="stat-card">
+            <span class="stat-label">Pending Payments</span>
+            <strong id="modemPendingOrders">0</strong>
+        </article>
+
+        <article class="stat-card">
+            <span class="stat-label">Paid / Confirmed</span>
+            <strong id="modemPaidOrders">0</strong>
+        </article>
+
+        <article class="stat-card">
+            <span class="stat-label">Fulfilled</span>
+            <strong id="modemFulfilledOrders">0</strong>
+        </article>
+
+    </div>
+
+    <!-- Search and filters -->
+    <div class="section-heading">
+        <div>
+            <h3>Order Records</h3>
+            <p>Search and filter Modem Pay orders.</p>
+        </div>
+
+        <button
+            type="button"
+            id="refreshOrders"
+            class="action-button"
+        >
+            Refresh Orders
+        </button>
+    </div>
+
+    <div class="order-filters">
+
+        <input
+            type="search"
+            id="orderSearch"
+            placeholder="Search reference, customer or email..."
+            aria-label="Search shop orders"
+        >
+
+        <select id="paymentStatusFilter" aria-label="Filter by payment status">
+            <option value="all">All Payment Statuses</option>
+            <option value="pending">Pending</option>
+            <option value="paid">Paid</option>
+            <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="refunded">Refunded</option>
+        </select>
+
+        <select id="orderStatusFilter" aria-label="Filter by order status">
+            <option value="all">All Order Statuses</option>
+            <option value="pending">Pending</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="fulfilled">Fulfilled</option>
+            <option value="cancelled">Cancelled</option>
+        </select>
+
+    </div>
+
+    <p
+        id="ordersMessage"
+        class="users-message"
+        aria-live="polite"
+    >Loading Modem Pay orders...</p>
+
+    <!-- Orders table -->
+    <div class="table-container">
+        <table class="users-table">
+            <thead>
+                <tr>
+                    <th>Order Reference</th>
+                    <th>Customer</th>
+                    <th>Artwork</th>
+                    <th>Amount</th>
+                    <th>Payment</th>
+                    <th>Order Status</th>
+                    <th>Date</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+
+            <tbody id="ordersTableBody"></tbody>
+        </table>
+    </div>
+
+    <!-- Order details -->
+    <div id="orderDetailsPanel" hidden>
+
+        <div class="section-heading">
+            <div>
+                <p class="section-eyebrow">ORDER INFORMATION</p>
+                <h3>Order Details</h3>
+            </div>
+        </div>
+
+        <div id="orderDetailsContent"></div>
+
+        <p
+            id="orderActionMessage"
+            class="users-message"
+            aria-live="polite"
+        ></p>
+
+        <button
+            type="button"
+            id="fulfilOrderButton"
+            class="action-button"
+            disabled
+        >
+            Fulfil Order
+        </button>
+
+        <button
+            type="button"
+            id="closeOrderDetails"
+            class="action-button"
+        >
+            Close Details
+        </button>
+
+    </div>
+
+</section>
+
+
+
             
 <!-- Artwork Editing Form -->
             <section id="artworkEditSection" class="management-section" hidden>
