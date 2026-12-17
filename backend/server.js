@@ -1,4 +1,4 @@
-
+﻿
 require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 
 const express = require("express");
@@ -319,7 +319,7 @@ Please verify your email address using this link:
 
 ${verificationUrl.toString()}
 
-This link expires in 30 minutes.`;
+This link does not expire and can only be used once.`;
 
     const htmlBody = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 25px;">
@@ -332,7 +332,7 @@ This link expires in 30 minutes.`;
                     Verify Email Address
                 </a>
             </p>
-            <p>This link expires in 30 minutes.</p>
+            <p>This link does not expire and can only be used once.</p>
             <p>If you did not create this account, you can ignore this email.</p>
         </div>
     `;
@@ -609,7 +609,7 @@ function requireAdmin(req, res, next) {
 app.get("/api/health", (req, res) => {
     res.json({
         message: "Art Gallery Backend is running!",
-        status: "Development"
+        status: process.env.NODE_ENV === "production" ? "Production" : "Development"
     });
 });
 
@@ -901,7 +901,7 @@ app.post("/api/shop/orders", requireLogin, async (req, res) => {
                 error.status = 409;
                 throw error;
             }
-        
+
             return {
                 orderId,
                 orderReference,
@@ -1001,7 +1001,7 @@ app.post("/api/shop/orders", requireLogin, async (req, res) => {
             };
         }
 
-             
+
         return res.status(201).json({
             message: "Order created. Payment has not yet been verified.",
             order
@@ -1059,7 +1059,7 @@ app.post("/api/auth/register", authLimiter, async (req, res) => {
     const passwordHash = await hashPassword(password);
     const token = crypto.randomBytes(32).toString("hex");
     const tokenHash = hashToken(token);
-    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
 
         const insertResult = db.prepare(`
         INSERT INTO users (
@@ -1069,8 +1069,8 @@ app.post("/api/auth/register", authLimiter, async (req, res) => {
             email_verification_token_hash,
             email_verification_expires_at
         )
-        VALUES (?, ?, 0, ?, ?)
-    `).run(email, passwordHash, tokenHash, expiresAt);
+        VALUES (?, ?, 0, ?, NULL)
+    `).run(email, passwordHash, tokenHash);
 
     try {
         await sendVerificationEmail(email, token);
@@ -1124,17 +1124,15 @@ app.post("/api/auth/resend-verification", authLimiter, async (req, res) => {
 
         const token = crypto.randomBytes(32).toString("hex");
         const tokenHash = hashToken(token);
-        const expiresAt = new Date(
-            Date.now() + 30 * 60 * 1000
-        ).toISOString();
+
 
         db.prepare(`
             UPDATE users
             SET email_verification_token_hash = ?,
-                email_verification_expires_at = ?
+                email_verification_expires_at = NULL
             WHERE id = ?
               AND email_verified = 0
-        `).run(tokenHash, expiresAt, user.id);
+        `).run(tokenHash, user.id);
 
         try {
             await sendVerificationEmail(email, token);
@@ -1182,13 +1180,12 @@ app.get("/api/auth/verify", (req, res) => {
         SELECT id
         FROM users
         WHERE email_verification_token_hash = ?
-          AND email_verification_expires_at > ?
           AND email_verified = 0
-    `).get(hashToken(token), new Date().toISOString());
+    `).get(hashToken(token));
 
     if (!user) {
         return res.status(400).send(
-            "This verification link is invalid, expired, or already used."
+            "This verification link is invalid or has already been used."
         );
     }
 
@@ -1239,7 +1236,7 @@ app.post("/api/auth/forgot-password", authLimiter, async (req, res) => {
                 SET password_reset_token_hash = ?,
                     password_reset_expires_at = ?
                 WHERE id = ?
-            `).run(tokenHash, expiresAt, user.id);
+           `).run(tokenHash, expiresAt, user.id);
 
             try {
                 await sendPasswordResetEmail(email, token);
@@ -1344,7 +1341,7 @@ app.post("/api/auth/reset-password", authLimiter, async (req, res) => {
 });
 
 // Log in only after email verification.
-app.post("/api/auth/login", authLimiter, async (req, res) => {
+app.post("/api/auth/login", async (req, res) => {
     const email = typeof req.body?.email === "string"
         ? req.body.email.trim().toLowerCase()
         : "";
